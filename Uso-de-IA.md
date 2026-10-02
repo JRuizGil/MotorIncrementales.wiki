@@ -6,6 +6,9 @@ Las ideas de los juegos, las decisiones de diseño y la dirección del proyecto 
 
 ## Propuestas de la AE1 (Melt the Deep y Piece by Piece)
 
+Los documentos están en [Propuestas de la AE1](Propuestas-AE1).
+
+
 | Parte | Lo que hice yo | Lo que hizo la IA (fuente: Claude) |
 | --- | --- | --- |
 | Idea de Melt the Deep | La idea entera, en mis apuntes a mano, de OneNote y de la tablet: derretir una piscina congelada con una pistola de agua y una aspiradora, el agua en bolitas que se fusionan como en Suika y con pooling para no simular el agua, las cuevas, la dureza por profundidad, los objetos en el hielo, el bucle de subir y bajar y las mejoras. También encontré el proyecto Terraforming de Sebastian Lague y los vídeos de marching cubes | Ordenó mis notas en Obsidian, me avisó de lo que tenía poco sentido y me propuso varias formas de representar el hielo y la dureza, entre las que elegí yo |

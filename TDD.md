@@ -701,7 +701,7 @@ Solo ImGui y ninguna escena 3D: el recurso y su ritmo, el botón de generar, la 
 
 ### 18.2 Piece by Piece
 
-El diseño de partida es el TDD de Piece by Piece de la AE1 (secciones 7 a 16). Aquí solo va cómo se hace en mi motor; el código es nuevo.
+El diseño de partida es el [TDD de Piece by Piece de la AE1](AE1-Piece-by-Piece-TDD) (secciones 7 a 16). Aquí solo va cómo se hace en mi motor; el código es nuevo.
 
 | Sistema | Cómo va en el motor |
 | --- | --- |
@@ -720,7 +720,7 @@ El diseño de partida es el TDD de Piece by Piece de la AE1 (secciones 7 a 16). 
 
 ### 18.3 Melt the Deep
 
-El diseño de partida es el TDD de Melt the Deep de la AE1. Aquí solo va cómo se hace en mi motor; el código es nuevo.
+El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-TDD). Aquí solo va cómo se hace en mi motor; el código es nuevo.
 
 | Sistema | Cómo va en el motor |
 | --- | --- |

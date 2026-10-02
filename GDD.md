@@ -114,7 +114,7 @@ Sirve para enseñar la capa incremental en la AE2 sin nada de 3D, y después com
 
 ## 10. Demo 1 · Piece by Piece
 
-Incremental de ordenar en primera persona: restaurar cuadros en el taller de un museo colocando piezas de puzzle amontonadas. El diseño completo está en el GDD de Piece by Piece que entregué en la AE1; aquí solo va la versión que hago sobre el motor.
+Incremental de ordenar en primera persona: restaurar cuadros en el taller de un museo colocando piezas de puzzle amontonadas. El diseño completo está en el [GDD de Piece by Piece de la AE1](AE1-Piece-by-Piece-GDD); aquí solo va la versión que hago sobre el motor.
 
 ### 10.1 Qué entra
 
@@ -166,7 +166,7 @@ Moneda, racha con su multiplicador, eje de giro activo, huecos de la bandeja, pr
 
 ## 11. Demo 2 · Melt the Deep
 
-Incremental en 3D en primera persona: derretir una piscina congelada con una pistola de agua caliente y aspirar el agua para venderla. El diseño completo está en el GDD de Melt the Deep que entregué en la AE1; aquí solo va la versión que hago sobre el motor.
+Incremental en 3D en primera persona: derretir una piscina congelada con una pistola de agua caliente y aspirar el agua para venderla. El diseño completo está en el [GDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-GDD); aquí solo va la versión que hago sobre el motor.
 
 ### 11.1 Qué entra
 

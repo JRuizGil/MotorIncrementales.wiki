@@ -33,6 +33,10 @@ Los prototipos en Unity que enseñé en la AE1 los programó la IA, así que sol
 - [Registro de desarrollo](Registro-de-desarrollo): lo que he hecho de verdad, con las horas y la ayuda que he tenido.
 - [Uso de IA](Uso-de-IA): qué parte es mía y qué parte ha hecho la IA.
 
+Documentación de las dos propuestas de la AE1, de las que salió el motor:
+
+- [Propuestas de la AE1](Propuestas-AE1): Melt the Deep y Piece by Piece, cada una con su GDD y su TDD.
+
 ## Hitos
 
 | Fecha | Hito | Qué tiene que estar |

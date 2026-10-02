@@ -1,10 +1,10 @@
-*Redacción: Claude (IA), a partir de mis decisiones y de los documentos de las dos propuestas. Lo reviso y lo corrijo en la semana 1. Detalle en [Uso de IA](Uso-de-IA).*
+*Redacción: Claude (IA), a partir de mis decisiones, de los documentos de las dos propuestas y de la [Investigación de incrementales](Investigacion-de-incrementales). Lo reviso y lo corrijo en la semana 1. Detalle en [Uso de IA](Uso-de-IA).*
 
-> Este documento dice cómo está hecho el motor: módulos, interfaces, formatos de datos, algoritmos y presupuestos. Las interfaces en C++ son la forma prevista, no el código final: la implementación la escribo yo y cada diferencia queda en la sección 23. Las cifras son valores de partida que se ajustan con las medidas.
+> Este documento dice cómo está hecho el motor: módulos, interfaces, formatos de datos, algoritmos y presupuestos. Las interfaces en C++ son la forma prevista, no el código final: la implementación la escribo yo y cada diferencia queda en la sección 25. Las cifras son valores de partida que se ajustan con las medidas.
 
 ## 1. Objetivo técnico
 
-Un motor en C++20 con tres capas (base, capa incremental y editor) sobre el que corren tres programas: la demo de prueba, Piece by Piece y Melt the Deep. Todo a 60 FPS en el PC de clase, con la capa incremental cubierta por pruebas automáticas y cada optimización medida con Tracy.
+Un motor en C++20 con cuatro capas (base, capa incremental con sus módulos de mecánicas, módulos de mundo y editor) sobre el que corren cuatro programas: la demo de prueba, el muestrario de mecánicas, Piece by Piece y Melt the Deep. Todo a 60 FPS en el PC de clase, con la capa incremental y sus módulos cubiertos por pruebas automáticas y cada optimización medida con Tracy.
 
 ## 2. Plataforma y requisitos
 
@@ -24,10 +24,10 @@ Un motor en C++20 con tres capas (base, capa incremental y editor) sobre el que 
 | --- | --- | --- |
 | Render | 6,0 ms | `Render` |
 | Física (Jolt) | 4,0 ms | `Physics.Step` |
-| Juego de la demo, con el fundido y el remallado del hielo | 3,0 ms | `Game.FixedUpdate` y `Game.Update` |
-| Capa incremental | 0,2 ms | `Economy.Tick` |
+| Juego y módulos de mundo (terreno, montones, superficie) | 3,0 ms | `Game.FixedUpdate`, `Game.Update` y `World.*` |
+| Capa incremental y sus módulos | 0,3 ms | `Economy.Tick` |
 | Editor, solo con F1 abierto | 1,0 ms | `Editor` |
-| Margen | 2,4 ms | |
+| Margen | 2,3 ms | |
 
 ## 3. Librerías y herramientas
 
@@ -48,7 +48,7 @@ Un motor en C++20 con tres capas (base, capa incremental y editor) sobre el que 
 | doctest | `doctest` | Pruebas automáticas | MIT |
 
 - Herramientas: Visual Studio 2022, CMake 3.25 o superior, vcpkg en modo manifiesto, Git con Git LFS, el visor de Tracy, RenderDoc para depurar el render, 3ds Max para los modelos y esta Wiki de GitHub.
-- Las features de cada puerto (por ejemplo los backends de SDL3 y OpenGL de ImGui) y la línea base de vcpkg se fijan en la semana 1. Después no se cambian sin apuntarlo en la sección 23.
+- Las features de cada puerto (por ejemplo los backends de SDL3 y OpenGL de ImGui) y la línea base de vcpkg se fijan en la semana 1. Después no se cambian sin apuntarlo en la sección 25.
 
 ## 4. Estructura del repositorio
 
@@ -58,23 +58,26 @@ MotorIncrementales/
   .clang-format  .gitignore  .gitattributes
   engine/
     core/        Application, Game, Engine, Time, Log, Assert, Id, EventBus
-    platform/    Window (SDL3), Input
+    platform/    Window (SDL3 y ventana de escritorio), Input
     render/      Renderer, Shader, Mesh, Texture, Material, Camera, InstanceBatch, DebugDraw
     physics/     PhysicsWorld, Layers, BodyHandle, ContactQueue
     scene/       Scene, Components, Systems, SceneSerializer, EntityPool
     assets/      AssetManager, GltfLoader, FileWatcher
     audio/       AudioSystem
     ui/          Hud (ImGui con las fuentes del juego)
-    inc/         BigNum, Format, EconomyDefs, Economy, Stats, Unlocks, Offline, Prestige, EconomyLoader
+    inc/         BigNum, Format, EconomyDefs, Economy, Stats, Unlocks, Offline, Prestige, EconomyLoader,
+                 LootTable, Collections, Milestones, Runs, SkillTree, Inventory, Workers, Recipes, Events, Records
+    world/       DensityField, MarchingCubes, TerrainTool, Swarm, AreaTool, ScratchSurface, Zones
     save/        SaveSystem, Migrations
   editor/        EditorLayer, EconomyPanel, LivePanel, SimulatorPanel, ScenePanel, PerfPanel, ConsolePanel
   tools/balance/ Simulator, PlayerModel, Policies, CsvExport
   demos/
     demo0_clicker/   main.cpp, data/
+    muestrario/      main.cpp, Samples/ (una carpeta por muestra), data/
     piece_by_piece/  main.cpp, Generation/, Pieces/, Interaction/, Board/, Workshop/, data/
-    melt_the_deep/   main.cpp, Ice/, Water/, Gun/, World/, data/
+    melt_the_deep/   main.cpp, Water/ (fusión), Gun/, World/ (ascensor), data/
   assets/        shaders/, fonts/, meshes/, textures/, sounds/, paintings/
-  tests/         una prueba por módulo (sección 20)
+  tests/         una prueba por módulo (sección 22)
   docs/
 ```
 
@@ -85,11 +88,12 @@ MotorIncrementales/
 | `motor` | Librería estática | `engine/` | Librerías de vcpkg |
 | `motor_editor` | Librería estática | `editor/` y `tools/balance/` | `motor`, ImGui e ImPlot |
 | `demo0` | Ejecutable | `demos/demo0_clicker` | `motor` y `motor_editor` |
+| `muestrario` | Ejecutable | `demos/muestrario` | `motor` y `motor_editor` |
 | `piece_by_piece` | Ejecutable | `demos/piece_by_piece` | `motor` y `motor_editor` |
 | `melt_the_deep` | Ejecutable | `demos/melt_the_deep` | `motor` y `motor_editor` |
 | `tests` | Ejecutable | `tests/` | `motor`, el código puro de las demos y doctest |
 
-Las dependencias van en un solo sentido. `engine/inc` no incluye nada de render, física ni escena, para poder probarla sola. `engine` nunca incluye nada de `demos`, y las demos solo usan la API pública del motor.
+Las dependencias van en un solo sentido. `engine/inc` no incluye nada de render, física ni escena, para poder probarla sola. Los módulos de mundo (`engine/world`) sí usan render, física y escena, pero nada de ellos depende de las demos. `engine` nunca incluye nada de `demos`, y las demos solo usan la API pública del motor.
 
 ## 5. Normas de código y de autoría
 
@@ -108,6 +112,7 @@ Las dependencias van en un solo sentido. `engine/inc` no incluye nada de render,
 flowchart TB
     subgraph Demos
         D0["demo0"]
+        MUE["muestrario"]
         PBP["piece_by_piece"]
         MTD["melt_the_deep"]
     end
@@ -117,7 +122,8 @@ flowchart TB
     end
     subgraph Motor["motor"]
         CORE["core<br>Application · EventBus · Log · Id"]
-        INC["inc<br>BigNum · Economy · Stats · Unlocks · Offline"]
+        INC["inc<br>Economía · Botín · Árbol · Partidas · Ayudantes · Recetas"]
+        WORLD["world<br>Terreno · Montones · Herramientas · Superficie"]
         SAVE["save"]
         SCN["scene<br>EnTT"]
         REN["render<br>OpenGL 4.6"]
@@ -127,6 +133,12 @@ flowchart TB
         AUD["audio"]
     end
     D0 --> CORE
+    MUE --> CORE
+    MUE --> WORLD
+    PBP --> WORLD
+    MTD --> WORLD
+    WORLD --> SCN
+    WORLD --> INC
     PBP --> CORE
     MTD --> CORE
     D0 --> PAN
@@ -184,7 +196,8 @@ while (accumulator >= kFixedDt) {
     physics.Step(kFixedDt);                      // Jolt, un subpaso
     physics.DispatchContacts();                  // cola de contactos → eventos
     scene.SyncFromPhysics();                     // cuerpos → Transform
-    economy.Tick(kFixedDt);                      // producción pasiva
+    world.Tick(kFixedDt);                        // burbuja de física de los montones y herramientas de área
+    economy.Tick(kFixedDt);                      // producción, ayudantes, recetas, partidas y eventos
     events.Flush();
     accumulator -= kFixedDt;
 }
@@ -251,6 +264,12 @@ Cuatro niveles (Trace, Info, Warn y Error). Escribe en la consola del editor, en
 ```
 
 - El ratón queda capturado en modo relativo mientras se juega y se libera con el editor abierto.
+
+### 9.1 Ventana de escritorio
+
+- Con F10 la ventana pasa a modo franja: `SDL_WINDOW_BORDERLESS`, `SDL_WINDOW_TRANSPARENT` y `SDL_WINDOW_ALWAYS_ON_TOP`, con el alto que diga el juego y colocada en el borde inferior del área útil de la pantalla (`SDL_GetDisplayUsableBounds`).
+- El contexto se pide con 8 bits de alfa y el fondo se borra con alfa 0, así que solo se ve el juego.
+- Cada juego dice si lo admite y cómo se dibuja en franja; la demo 0 es la primera que lo usa.
 
 ## 10. Render
 
@@ -487,7 +506,7 @@ Por dentro, cada cosa recibe un índice al cargarse y el estado vive en vectores
 
 ### 14.4 Formato de economy.json
 
-Ejemplo completo, el de la demo 0. Piece by Piece y Melt the Deep usan el mismo formato con los valores de las secciones 10.5 y 11.5 del [GDD](GDD).
+Ejemplo completo, el de la demo 0. Piece by Piece y Melt the Deep usan el mismo formato con los valores de las secciones 12.5 y 13.5 del [GDD](GDD), y los módulos de la sección 15 añaden sus propias claves al mismo archivo.
 
 ```json
 {
@@ -632,7 +651,206 @@ public:
 - Si algo falla, devuelve la lista de errores con la ruta del campo, por ejemplo `upgrades[2].cost.rate`, y no carga nada.
 - Al recargar en caliente se cargan las definiciones nuevas, el estado se conserva por `Id` (lo que ya no existe se descarta) y se recalculan las estadísticas.
 
-## 15. Guardado
+## 15. Módulos de mecánicas
+
+Viven en `engine/inc`, junto a la economía: son lógica pura, sin render ni física, se definen en `economy.json` y cada uno tiene su archivo de pruebas. Todos usan el mismo sistema de estadísticas, así que su efecto se puede subir con mejoras, nodos del árbol, hitos o colecciones. Salen de la [Investigación de incrementales](Investigacion-de-incrementales).
+
+### 15.1 Tablas de botín y suerte
+
+```json
+{
+  "lootTables": [
+    { "id": "rasca_basica", "rolls": 3, "luckStat": "suerte",
+      "pity": { "minRarity": 3, "after": 50 },
+      "entries": [
+        { "weight": 60, "rarity": 0, "give": { "resource": "dinero", "amount": 1 } },
+        { "weight": 25, "rarity": 1, "give": { "resource": "dinero", "amount": 5 } },
+        { "weight": 10, "rarity": 2, "give": { "resource": "dinero", "amount": 50 } },
+        { "weight": 4,  "rarity": 3, "give": { "item": "trebol_dorado" } },
+        { "weight": 1,  "rarity": 0, "penalty": { "resource": "dinero", "percent": 50 } }
+      ] }
+  ]
+}
+```
+
+- Peso efectivo de una entrada: `peso × suerte^rareza` para los premios y `peso / suerte` para los castigos. Con suerte 1 salen las probabilidades de la tabla.
+- Para elegir, se suman los pesos efectivos, se saca un número uniforme entre 0 y la suma con el generador de la partida (`std::mt19937_64`, con la semilla guardada) y se recorre la lista acumulando.
+- Garantía: cada tabla cuenta las tiradas seguidas sin una entrada de rareza `minRarity` o mayor; al llegar a `after`, la siguiente se elige solo entre esas. El contador se guarda con la partida.
+- `rolls` es cuántos premios da cada apertura. Una entrada puede dar un recurso, un objeto de una colección o de un inventario, otra tirada de otra tabla, o quitar con `penalty`.
+
+```cpp
+struct LootResult { std::vector<Drop> drops; bool pityTriggered; };
+LootResult Economy::Roll(Id table, int times = 1);
+std::vector<double> Economy::Probabilities(Id table) const;   // con la suerte actual, para el editor
+```
+
+### 15.2 Colecciones
+
+```json
+{ "collections": [ { "id": "objetos_perdidos", "items": [
+    { "id": "chapa", "name": "Chapa", "rarity": 0 },
+    { "id": "reloj", "name": "Reloj de bolsillo", "rarity": 2,
+      "modifier": { "stat": "suerte", "op": "add", "value": 0.05 } } ] } ] }
+```
+
+- El estado es cuántas veces se ha encontrado cada objeto. La primera vez se publica `CollectionFound`.
+- El efecto se aplica una vez al tenerlo, o por cada copia con `"perCount": true`.
+- Tener la colección completa sirve como condición de desbloqueo (`collectionComplete`).
+
+### 15.3 Hitos y maestría
+
+```json
+{ "milestones": [
+    { "id": "maestria_piedra", "source": { "totalEarned": "piedra" }, "every": 100, "max": 50,
+      "modifier": { "stat": "velocidad_pico", "op": "mul", "perLevel": 1.02 } } ] }
+```
+
+- El nivel de un hito es `min(floor(fuente / every), max)`, y su modificador funciona igual que el de una mejora de ese nivel. La fuente puede ser lo ganado de un recurso, lo encontrado de una colección o las veces que ha pasado un evento.
+- Se recalcula al recibir `ResourceChanged` o `CollectionFound`, como mucho cada 0,25 s, y publica `MilestoneReached` al subir de nivel.
+
+### 15.4 Partidas limitadas
+
+```json
+{ "run": { "limit": { "resource": "bateria", "start": 100, "drainPerSecond": 1, "drainStat": "consumo" },
+           "keep": ["cristales"], "reset": ["oro", "mejoras_de_partida"],
+           "onEmpty": { "loseInventory": "mochila", "percent": 50 } } }
+```
+
+- Estados: preparada, en marcha y terminada. En marcha, cada paso fijo resta `drainPerSecond × consumo × dt` del límite; a 0, la partida termina.
+- Al terminar se publica `RunEnded` con el resumen (lo ganado de cada recurso y la duración) y se aplica `onEmpty`, por ejemplo perder la mitad de lo que se lleva encima, como la batería de Digging A Hole.
+- Al empezar otra, los recursos y mejoras de `reset` vuelven a su inicio; lo de `keep` y lo comprado con la moneda permanente se mantiene.
+
+### 15.5 Árbol de mejoras
+
+```json
+{ "skillTrees": [ { "id": "talentos", "currency": "fichas", "nodes": [
+    { "id": "inicio", "pos": [0, 0], "cost": 0 },
+    { "id": "mas_monedas", "pos": [1, 0], "requires": ["inicio"], "cost": 5, "rate": 1.5, "maxLevel": 5,
+      "modifiers": [ { "stat": "valor_moneda", "op": "add", "perLevel": 0.1 } ] },
+    { "id": "suerte_1", "pos": [1, 1], "requires": ["inicio"], "cost": 10,
+      "modifiers": [ { "stat": "suerte", "op": "add", "perLevel": 0.1 } ] } ] } ] }
+```
+
+- Cada nodo es una mejora con posición y requisitos (`requires` exige todos, `requiresAny` basta con uno). Un nodo está bloqueado, disponible, comprado o al máximo.
+- El cargador comprueba con un recorrido en profundidad que no hay ciclos y que todos los nodos se alcanzan desde la raíz.
+- La vista dibuja con la lista de dibujo de ImGui: líneas entre nodos, círculos con el color de su estado, zoom con la rueda y desplazamiento arrastrando.
+
+### 15.6 Capacidad y viajes
+
+```json
+{ "inventories": [ { "id": "mochila", "capacityStat": "capacidad_mochila", "measure": "volume" } ],
+  "items": [ { "id": "tierra", "volume": 1, "sell": { "resource": "dinero", "value": 1 } },
+             { "id": "oro", "volume": 2, "sell": { "resource": "dinero", "value": 25 } } ],
+  "sellPoints": [ { "id": "superficie", "rateStat": "velocidad_venta" } ] }
+```
+
+- Un inventario guarda cuántos hay de cada objeto y cuánto ocupan en total. `TryAdd` mete lo que quepa y devuelve cuánto ha entrado; al llenarse se publica `InventoryFull`.
+- Un punto de venta vacía el inventario a `rateStat` unidades por segundo y suma lo que vale cada objeto.
+
+### 15.7 Ayudantes
+
+```json
+{ "workers": [ { "id": "robot_rasca", "countStat": "robots", "cycleStat": "segundos_robot",
+                 "action": { "roll": "rasca_basica" } } ] }
+```
+
+- Cada ayudante hace su acción cada `cycleStat` segundos, tantas veces como diga `countStat`. Las acciones de datos son producir un recurso, tirar una tabla de botín o arrancar una receta; las propias de un juego se registran con `Economy::RegisterAction("nombre", función)`.
+- Cuentan para el progreso offline: se calcula cuántos ciclos caben en el tiempo fuera.
+
+### 15.8 Cadenas de producción
+
+```json
+{ "recipes": [ { "id": "fundir_cobre", "inputs": { "mineral_cobre": 2, "carbon": 1 },
+                 "outputs": { "lingote_cobre": 1 }, "seconds": 4, "machinesStat": "hornos" } ] }
+```
+
+- Cada máquina avanza `dt / seconds` por paso si tiene las entradas; al completar, consume las entradas y suma las salidas. Sin entradas, se para y lo indica.
+- El progreso offline con recetas no tiene fórmula cerrada, así que se simula en pasos de 1 s con el mismo tope de 8 horas: 28.800 pasos, que tienen que tardar menos de 50 ms.
+
+### 15.9 Eventos y amenaza
+
+```json
+{ "events": [ { "id": "derrumbe", "every": [60, 120], "chanceStat": "amenaza",
+                "effect": { "resource": "oro", "percent": -10 } } ],
+  "threat": { "stat": "amenaza", "source": { "totalEarned": "piedra" }, "per": 1000, "add": 0.01, "max": 0.5 } }
+```
+
+- Cada evento espera un tiempo al azar dentro de `every` y entonces ocurre con probabilidad `chanceStat`. Los efectos de datos son cambiar un recurso, un modificador temporal con su duración o una marca; los propios del juego, una acción registrada.
+- La amenaza es una estadística que sube con el progreso, como un hito, y se puede usar en cualquier probabilidad.
+
+### 15.10 Récords y logros
+
+```json
+{ "achievements": [ { "id": "primer_millon", "name": "Primer millón",
+                      "when": { "type": "totalEarned", "resource": "dinero", "atLeast": 1000000 } } ],
+  "timers": [ { "id": "partida_completa", "start": "flag:inicio", "stop": "flag:final" } ] }
+```
+
+- Los logros usan las mismas condiciones que los desbloqueos. Los cronómetros arrancan y paran con marcas y guardan el mejor tiempo.
+- Todo va en `records.json`, aparte de la partida, para que sobreviva a una partida nueva o a un prestigio.
+
+## 16. Módulos de mundo
+
+Viven en `engine/world` y sí usan render, física y escena. Son las mecánicas físicas que se repiten en los incrementales en 3D, sacadas de las demos para que cualquier juego las use.
+
+### 16.1 Terreno que se destruye
+
+```cpp
+namespace motor::world {
+struct TerrainLayer { float fromDepth, toDepth; double hardnessBase, hardnessRate; Id lootTable; Id item; };
+struct DensityFieldDesc { glm::ivec3 cells; float voxelSize = 0.25f; int chunkSize = 16; std::vector<TerrainLayer> layers; };
+
+class DensityField {
+public:
+    bool Create(const DensityFieldDesc& desc, physics::PhysicsWorld& physics);
+    RemoveResult Remove(glm::vec3 center, float radius, float volume);  // volumen quitado por capa
+    float Sample(glm::vec3 p) const;
+    double HardnessAt(float depth) const;              // hardnessBase × hardnessRate^depth
+    void RemeshDirty(int maxChunks, glm::vec3 camera);  // marching cubes + SetShape
+    float SolidFraction(const Aabb& zone) const;
+    std::vector<uint8_t> SaveRle() const;
+    bool LoadRle(std::span<const uint8_t> data);
+};
+}
+```
+
+- Rejilla de densidad en `float` de 0 a 1, con la superficie en 0,5, partida en chunks de 16 × 16 × 16 celdas. Cada chunk tiene su Mesh y su cuerpo Static.
+- La malla sale de marching cubes en la CPU con las tablas de Paul Bourke y normales sacadas del gradiente de la densidad (diferencias centrales). Los chunks vacíos o macizos no generan malla.
+- Cada capa tiene su tramo de profundidad, su dureza y su tabla de botín o su objeto: lo que se quita se convierte en el material de esa capa.
+- Remallado: los chunks tocados se marcan sucios y se rehacen como mucho 2 por frame, primero los más cercanos a la cámara, y al acabar se llama a `SetShape` con una `MeshShape` nueva.
+- Guardado: la densidad de los chunks tocados, cuantizada a 8 bits (0 a 255) y comprimida con una RLE propia. El terreno es casi todo 255 o 0 y comprime muy bien.
+
+### 16.2 Herramienta de terreno
+
+- Raycast contra la capa del terreno. En una esfera alrededor del impacto, cada punto recibe un peso `w = smoothstep(radio, 0, distancia)`.
+- Hay que quitar `potencia × dt / dureza(profundidad)` de volumen en total, repartido en proporción a w y sin bajar de 0. Devuelve lo quitado de verdad, por capa, para el inventario o el botín.
+
+### 16.3 Montones de objetos
+
+- Una rejilla de celdas guarda los objetos de cada celda (posición, giro y tipo). Todos se dibujan con un `InstanceBatch` por tipo.
+- Física solo en una burbuja: los objetos a menos de R metros del jugador o de una herramienta pasan a ser cuerpos de Jolt sacados de un pool (500 por defecto); al salir de la burbuja y quedarse quietos, vuelven a ser datos de su celda.
+- Objetivo: 50.000 objetos visibles a 60 FPS. Para cantidades como las del pajar, cada celda lejana guarda solo cuántos objetos tiene y se dibuja con un relleno aproximado.
+- Si un juego necesita reglas propias (como la fusión de las bolitas), escucha `ContactBegan` de los cuerpos activos.
+
+### 16.4 Herramientas de área
+
+- Forma: esfera, cono (ángulo y alcance) o caja. Modo: atraer hacia un punto, empujar o recoger.
+- Actúa sobre los cuerpos activos con `OverlapSphere` y despierta los objetos dormidos de las celdas que toca.
+- Atraer usa una velocidad objetivo con tope y una aceleración inversa a la distancia; recoger mete el objeto en un inventario al llegar a la boca. La fuerza y el alcance salen de estadísticas.
+
+### 16.5 Superficie que se descubre
+
+- La máscara es una textura `R8` de 512 × 512 en un framebuffer. Pintar es dibujar en ella un círculo suave con mezcla aditiva en la posición del ratón, pasada a UV.
+- El shader del objeto mezcla la capa de encima y lo de debajo según la máscara.
+- Porcentaje descubierto: cada 0,25 s se generan los mipmaps de la máscara y se lee el último nivel, de 1 × 1 píxel, que es la media. Así no hace falta leer la textura entera.
+- Al pasar de un umbral (por ejemplo, el 60 %) se publica `SurfaceRevealed` y la superficie se puede descubrir entera.
+
+### 16.6 Zonas con porcentaje
+
+- Una zona es una caja o un polígono en planta con un nombre. Su porcentaje sale del terreno (fracción sólida), de los montones (objetos que quedan dentro) o de una superficie.
+- Publica `ZoneProgress` al 90 % y al 100 %.
+
+## 17. Guardado
 
 - Un archivo por juego en `<PrefPath>/save.json`, más la copia anterior en `save.bak.json`.
 - Escritura segura: se escribe `save.tmp.json`, la partida actual pasa a `.bak` y el temporal pasa a `save.json`. Si `save.json` no se puede leer al cargar, se carga la copia.
@@ -655,16 +873,17 @@ public:
 ```
 
 - `Migrations` es una lista de funciones que pasan de la versión N a la N + 1 y se aplican en orden al cargar una partida antigua.
-- `gameData` es lo que guarda cada demo con `OnSave`. Melt the Deep, además, escribe `ice.bin` con la densidad del hielo (sección 18.3).
+- Los módulos guardan su estado dentro de `economy`: contadores de garantía de cada tabla, colecciones, niveles de hitos, estado de la partida, nodos comprados, inventarios, progreso de ayudantes y recetas, y temporizadores de eventos. Los récords van en `records.json`.
+- `gameData` es lo que guarda cada demo con `OnSave`. El terreno de un juego, además, va en un archivo binario con su RLE (sección 16.1).
 
-## 16. Editor
+## 18. Editor
 
 - `EditorLayer` usa ImGui con docking. F1 lo abre y lo cierra, el ratón se libera mientras está abierto y F2 pausa el paso fijo.
-- Las ventanas son las de la sección 7 del [GDD](GDD). La de economía escribe `economy.json` con sangría de 2 espacios y el mismo orden que tenía, y antes de escribir guarda una copia `.bak`. No hay deshacer.
+- Las ventanas son las de la sección 8 del [GDD](GDD), entre ellas la vista del árbol de mejoras (15.5) y la ventana de botín, que enseña las probabilidades con la suerte actual y permite tirar 1.000 veces. La de economía escribe `economy.json` con sangría de 2 espacios y el mismo orden que tenía, y antes de escribir guarda una copia `.bak`. No hay deshacer.
 - La ventana de rendimiento usa mis propios temporizadores por sistema, para no depender del visor de Tracy en el PC de clase, y puede exportar un CSV.
 - El HUD y los menús de las demos también son ImGui: ventanas sin decoración ni fondo, con las fuentes TTF del juego. Así no escribo un sistema de texto propio, que quedaría como extra.
 
-## 17. Simulador de balance
+## 19. Simulador de balance
 
 No ejecuta el juego en 3D. Usa la misma clase `Economy` con un jugador modelo que dice cuánto gana el jugador activo según sus estadísticas.
 
@@ -687,19 +906,26 @@ SimResult Simulate(const inc::EconomyDefs& defs, const PlayerModel& player, cons
 3. Elige qué comprar según la estrategia y lo compra si le llega. `Cheapest` compra lo más barato que esté visible. `BestRatio` prueba cada compra en una copia y elige la que más sube el ingreso por segundo por cada unidad de coste. `RoundRobin` compra por turnos.
 4. Guarda una muestra por paso (tiempo, recurso e ingreso por segundo) y cada compra (tiempo, mejora y nivel).
 
-- El informe da el tiempo hasta la primera compra, el hueco máximo entre compras en los 10 primeros minutos, el nivel de cada mejora a los 10 y a los 30 minutos, y cada objetivo de la sección 12 del [GDD](GDD) en verde o en rojo.
+- El informe da el tiempo hasta la primera compra, el hueco máximo entre compras en los 10 primeros minutos, el nivel de cada mejora a los 10 y a los 30 minutos, y cada objetivo de la sección 14 del [GDD](GDD) en verde o en rojo.
 - Las gráficas, con ImPlot: recurso en el tiempo con escala logarítmica, ingreso por segundo y marcas en cada compra.
 - Exporta a CSV en `tools/balance/out/` para las gráficas de la memoria.
 - Media hora con paso de 1 s son 1.800 pasos y tiene que tardar menos de 50 ms con `BestRatio`.
-- Los jugadores modelo de cada demo son las fórmulas de la sección 12 del [GDD](GDD), escritas como funciones de C++ en el código de cada demo.
+- Los jugadores modelo de cada demo son las fórmulas de la sección 14 del [GDD](GDD), escritas como funciones de C++ en el código de cada demo.
+- Las tablas de botín se simulan con su valor esperado, o con tiradas reales y semilla fija para ver la variación; las partidas limitadas, como ciclos de su duración media.
 
-## 18. Demos
+## 20. Demos
 
-### 18.1 Demo 0
+### 20.1 Demo 0
 
-Solo ImGui y ninguna escena 3D: el recurso y su ritmo, el botón de generar, la lista de generadores con compra de 1, de 10 y el máximo, y las mejoras visibles. Usa el `economy.json` de la sección 14.4.
+Solo ImGui y ninguna escena 3D: el recurso y su ritmo, el botón de generar, la lista de generadores con compra de 1, de 10 y el máximo, y las mejoras visibles. Usa el `economy.json` de la sección 14.4 y es la primera que usa la ventana de escritorio (9.1).
 
-### 18.2 Piece by Piece
+### 20.2 Muestrario
+
+- Ejecutable `muestrario` con un menú de ImGui. Cada muestra es una clase con su `economy.json` y su escena, y al cambiar de muestra se reinicia el motor.
+- Las muestras son las de la sección 11 del [GDD](GDD). No tienen arte: primitivas, colores planos y la fuente del motor.
+- Ninguna muestra usa código de las demos; si una mecánica no se puede montar solo con el motor, es que le falta algo al módulo.
+
+### 20.3 Piece by Piece
 
 El diseño de partida es el [TDD de Piece by Piece de la AE1](AE1-Piece-by-Piece-TDD) (secciones 7 a 16). Aquí solo va cómo se hace en mi motor; el código es nuevo.
 
@@ -712,43 +938,39 @@ El diseño de partida es el [TDD de Piece by Piece de la AE1](AE1-Piece-by-Piece
 | Coger | Raycast contra la capa Pieces. La pieza pasa a Kinematic y en cada paso fijo `MoveKinematic` la lleva a un punto 0,6 m delante de la cámara |
 | Girar y voltear | El giro objetivo cambia 90° de golpe y la pieza interpola hasta él en `duracion_giro` segundos. Antes, `CollidesWith` con la forma girada en el punto de sujeción contra Static; si choca, el giro se rechaza |
 | Soltar | La pieza vuelve a Dynamic con la velocidad limitada a 3 m/s |
-| Bandeja | Hasta `huecos_bandeja` piezas guardadas, con el cuerpo inactivo. Tab guarda la de la mano y saca la siguiente |
+| Bandeja | Capacidad y viajes (15.6): un inventario de capacidad `huecos_bandeja` y volumen 1 por pieza, con el cuerpo de las piezas guardadas inactivo. Tab guarda la de la mano y saca la siguiente |
 | Encaje | Celda de origen, giro y cara correctos y a menos de 0,15 m. Si acierta, la pieza se desliza a su sitio y pasa a Static en la capa Board; si no, impulso hacia arriba y hacia fuera y la racha a 0 |
-| Economía | `economy.json` con las mejoras de la sección 10.5 del GDD. La demo llama a `Add("moneda"_id, ...)` al encajar y lee `Stat("velocidad"_id)`, `Stat("huecos_bandeja"_id)` y el resto |
+| Economía | `economy.json` con las mejoras de la sección 12.5 del GDD. La demo llama a `Add("moneda"_id, ...)` al encajar y lee `Stat("velocidad"_id)`, `Stat("huecos_bandeja"_id)` y el resto |
 | Guardado | En `gameData`: semilla, número de cuadro, ids de las piezas colocadas y contenido de la bandeja. El montón se vuelve a crear y a asentar al cargar |
 | Imágenes | Cuadros del museo de dominio público en `assets/paintings`, cargados con stb_image, con recorte centrado a la proporción del tablero y un máximo de 2048 px |
 
-### 18.3 Melt the Deep
+### 20.4 Melt the Deep
 
-El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-TDD). Aquí solo va cómo se hace en mi motor; el código es nuevo.
+El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-TDD). Casi todo se monta con los módulos de mundo; lo propio de la demo es la fusión de las bolitas y el ascensor.
 
 | Sistema | Cómo va en el motor |
 | --- | --- |
-| Volumen | Módulo de 16 × 6 × 16 m con voxel de 0,25 m: 65 × 25 × 65 puntos de densidad en `float`, de 0 a 1, con la superficie en 0,5. Unos 0,4 MB |
-| Chunks | 16 × 16 × 16 celdas (4 m de lado): 4 × 2 × 4 = 32 chunks, cada uno con su Mesh y su cuerpo Static en la capa Ice |
-| Malla | Marching cubes en la CPU con las tablas de Paul Bourke y normales sacadas del gradiente de la densidad (diferencias centrales). Los chunks vacíos o macizos no generan malla |
-| Fundido | Con el chorro activo, cada paso fijo hace un Raycast contra Ice desde la boquilla. A los puntos dentro de una esfera de radio `radio_chorro` se les da un peso `w = smoothstep(radio, 0, distancia)`. Hay que quitar `potencia × dt / dureza(p) / 15,6` unidades de densidad en total, y a cada punto le toca su parte proporcional a w, sin bajar de 0. Los litros fundidos son lo quitado de verdad × 15,6 |
-| Remallado | Los chunks tocados se marcan sucios. Como mucho 2 por frame, primero los más cercanos a la cámara, y al acabar `SetShape` con una `MeshShape` nueva |
-| Bolitas | Pool de 600 cuerpos esfera en la capa Water con colisión continua y amortiguación de 0,5 lineal y 3 angular, con un tope de 400 activas. Una bolita de nivel 0 por cada 2 L fundidos, soltada en el impacto apartada según la normal. Radios de 0,1, 0,126, 0,159 y 0,2 m. Un `InstanceBatch` por nivel |
-| Fusión | Se procesa tras el paso de física con los `ContactBegan` entre dos bolitas del mismo nivel (y no del último). Sobrevive la de menor entidad, sube de nivel y va al punto medio con la velocidad media; la otra vuelve al pool. Si alguna ya se ha fusionado en ese paso, el par se descarta |
-| Aspiradora | Con el clic derecho, `OverlapSphere` de 3 m sobre Water y Loot y solo lo que cae en un cono de 30°. Velocidad hacia la boca con tope y aceleración inversa a la distancia, multiplicada por `fuerza_succion`. A menos de 0,3 m de la boca, la bolita suma sus litros al tanque y vuelve al pool. Con el tanque lleno no hay fuerza |
-| Tanque y venta | `capacidad_tanque` litros. En la superficie, E vacía el tanque a 25 L/s y cada litro es `Add("dinero"_id, 1)` |
-| Ascensor | Plataforma Kinematic entre la superficie (y = 0) y el fondo del módulo (y = −6) a `velocidad_ascensor`. Antes de bajar mira 5 puntos del hueco y solo baja si todos tienen densidad menor que 0,5 |
-| Porcentaje | Cada segundo se cuentan los puntos del módulo con densidad mayor que 0,5 |
-| Guardado | La densidad de los chunks tocados se guarda en `ice.bin`, cuantizada a 8 bits (0 a 255) y comprimida con una RLE propia: el hielo es casi todo 255 o 0 y comprime muy bien. El resto va en `gameData` |
-| Peces y objetos (objetivo) | Entidades Loot cinemáticas dentro del hielo. Cada 0,25 s se mira la densidad en su posición y, por debajo de 0,5, pasan a Dynamic |
-| Cuevas generadas (extra) | Antes de empezar la partida, se vacían túneles en la densidad con ruido 3D, para que el módulo no sea un bloque macizo |
+| Hielo | Terreno que se destruye (16.1): módulo de 16 × 6 × 16 m con voxel de 0,25 m (65 × 25 × 65 puntos), una capa con dureza `1,08^p` y el objeto `agua`, a 15,6 L por punto sólido |
+| Chorro | Herramienta de terreno (16.2) con radio `radio_chorro` y potencia `potencia` |
+| Bolitas | Montones de objetos (16.3) con todos los cuerpos activos (como mucho 400), una bolita de nivel 0 por cada 2 L fundidos, radios de 0,1, 0,126, 0,159 y 0,2 m, colisión continua y un `InstanceBatch` por nivel |
+| Fusión | Propia de la demo: con los `ContactBegan` entre dos bolitas del mismo nivel (y no del último), tras el paso de física, sobrevive la de menor entidad, sube de nivel y va al punto medio con la velocidad media; la otra vuelve al pool. Si alguna ya se ha fusionado en ese paso, el par se descarta |
+| Aspiradora | Herramienta de área (16.4) en cono de 30° y 3 m, en modo recoger, con fuerza `fuerza_succion`. Con el tanque lleno no actúa |
+| Tanque y venta | Capacidad y viajes (15.6): inventario en litros con capacidad `capacidad_tanque` y un punto de venta en la superficie a 25 L/s, donde cada litro es `Add("dinero"_id, 1)` |
+| Ascensor | Propio de la demo: plataforma Kinematic entre la superficie (y = 0) y el fondo del módulo (y = −6). Antes de bajar mira 5 puntos del hueco y solo baja si todos tienen densidad menor que 0,5 |
+| Porcentaje | Zona con porcentaje (16.6) sobre la fracción sólida del módulo |
+| Guardado | La RLE del terreno en `ice.bin` y el resto en `gameData` |
 
-## 19. Rendimiento
+## 21. Rendimiento
 
 | Zonas de Tracy | Dónde |
 | --- | --- |
 | `Input`, `FixedUpdate`, `Physics.Step`, `Physics.Contacts`, `Economy.Tick`, `Render`, `Render.Instances`, `Editor` y `FrameMark` | Motor |
 | `PbP.Generate`, `PbP.BuildMeshes`, `PbP.Settle`, `PbP.Grab` y `PbP.Snap` | Piece by Piece |
-| `MtD.Melt`, `MtD.Remesh`, `MtD.SetShape`, `MtD.Merge` y `MtD.Vacuum` | Melt the Deep |
+| `MtD.Merge` y `MtD.Elevator` | Melt the Deep |
+| `Inc.Loot`, `Inc.Workers`, `Inc.Recipes`, `World.Terrain`, `World.Swarm`, `World.AreaTool` y `World.Scratch` | Módulos |
 
 - Tracy solo se compila en el preset `profile`.
-- Escenarios fijos para comparar antes y después con los mismos datos: en Piece by Piece, el cuadro 4 con la semilla 1234; en Melt the Deep, 400 bolitas cayendo y un chorro automático que recorre una espiral fija durante 30 s.
+- Escenarios fijos para comparar antes y después con los mismos datos: en Piece by Piece, el cuadro 4 con la semilla 1234; en Melt the Deep, 400 bolitas cayendo y un chorro automático que recorre una espiral fija durante 30 s; en el muestrario, 50.000 hojas en la muestra de hojas y un recorrido fijo en la de cavar.
 
 ### Registro de medidas
 
@@ -756,7 +978,7 @@ El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-T
 | --- | --- | --- | --- | --- |
 | | | | | |
 
-## 20. Pruebas
+## 22. Pruebas
 
 | Archivo | Qué comprueba |
 | --- | --- |
@@ -770,13 +992,23 @@ El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-T
 | `SaveTests.cpp` | Guardar y cargar deja el mismo estado; migración de la versión 1 a la 2; un `save.json` roto carga la copia |
 | `SimulatorTests.cpp` | Con una economía de prueba, la primera compra cae en el segundo calculado a mano |
 | `PolyominoTests.cpp` | 1.000 semillas en cuatro tableros (cada casilla en una sola pieza, piezas conexas de 2 a 5 casillas); misma semilla, mismo corte; L y J quirales; T, cuadrado y barra no |
-| `IceTests.cpp` | Un campo esférico da una malla cerrada; fundir quita densidad y devuelve los litros pedidos; la RLE hace la ida y vuelta |
+| `LootTests.cpp` | Con 100.000 tiradas, cada premio sale con su probabilidad (menos de un 1 % de error); la suerte mueve los pesos como dice la fórmula; la garantía salta justo en el intento N; misma semilla, mismos premios |
+| `CollectionTests.cpp` | El efecto se aplica una vez o por copia; `CollectionFound` solo la primera vez; colección completa como condición |
+| `MilestoneTests.cpp` | El nivel de un hito con varias fuentes y su tope |
+| `RunTests.cpp` | La partida termina al agotarse el límite; se conserva lo de `keep` y se reinicia lo de `reset`; `onEmpty` quita lo indicado |
+| `SkillTreeTests.cpp` | Requisitos de todos y de alguno; el cargador detecta ciclos y nodos inalcanzables |
+| `InventoryTests.cpp` | Añadir parcial, aviso de lleno y venta a su ritmo |
+| `WorkerRecipeTests.cpp` | Ciclos de un ayudante; receta que se para sin entradas; progreso offline con recetas |
+| `EventTests.cpp` | Intervalos y probabilidad con semilla fija; modificador temporal que caduca |
+| `RecordsTests.cpp` | Logros con condiciones; mejor tiempo que solo baja; `records.json` sobrevive a una partida nueva |
+| `DensityFieldTests.cpp` | Un campo esférico da una malla cerrada; quitar en una esfera devuelve el volumen pedido; la RLE hace la ida y vuelta |
+| `ScratchTests.cpp` | El porcentaje de una máscara conocida sale bien con el último nivel de mipmap |
 | `MergeTests.cpp` | Dos bolitas de nivel 0 dan una de nivel 1 con los litros conservados; una bolita no se fusiona dos veces en el mismo paso |
 
 - Las pruebas se pasan antes de cada commit a `main` y en la integración continua.
 - Antes de cada hito, prueba manual con una lista de comprobación en el PC de clase.
 
-## 21. Compilación y control de versiones
+## 23. Compilación y control de versiones
 
 - `CMakePresets.json` con tres presets: `debug` (sin optimizar y con AddressSanitizer opcional), `release` (`/O2`) y `profile` (release con símbolos y Tracy activo).
 - vcpkg en modo manifiesto con la línea base fijada en `vcpkg.json`.
@@ -787,7 +1019,7 @@ El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-T
 - Integración continua (objetivo): GitHub Actions en `windows-latest` que configura, compila en release y pasa las pruebas en cada push.
 - Repositorio y Wiki en GitHub, en la cuenta de la universidad.
 
-## 22. Riesgos técnicos
+## 24. Riesgos técnicos
 
 | Riesgo | Señal de alarma | Plan |
 | --- | --- | --- |
@@ -796,20 +1028,23 @@ El diseño de partida es el [TDD de Melt the Deep de la AE1](AE1-Melt-the-Deep-T
 | CMake y vcpkg se comen tiempo | Más de una tarde peleando con la compilación | Dejarlo resuelto en la semana 1 y no tocarlo después |
 | Jolt tiene su curva de aprendizaje | Las piezas o las bolitas no se comportan como en Unity | Empezar por sus ejemplos oficiales y dejarlo detrás de `PhysicsWorld` |
 | Los contactos llegan desde otros hilos | Cierres o datos corruptos al fusionar bolitas | Solo encolar dentro del callback y procesar tras el paso (11.4) |
-| Remallar el hielo da tirones | `MtD.Remesh` más `MtD.SetShape` pasan de 3 ms | Menos chunks por frame, chunks de 8 celdas o el marching cubes en otro hilo |
+| Remallar el terreno da tirones | `World.Terrain` pasa de 3 ms | Menos chunks por frame, chunks de 8 celdas o el marching cubes en otro hilo |
 | El PC de clase no ejecuta las builds | Errores de drivers de OpenGL o DLLs que faltan | Llevar una build la semana 1 y repetirlo antes de cada hito |
 | En la AE3 me preguntan por código que no domino | Partes que no sabría explicar sin mirarlas | Lo escribo yo, lo de la IA va marcado y en el registro, y cada semana tiene su lista de lo que tengo que saber explicar |
 | Los modelos de 3ds Max no cargan bien | Normales invertidas o escalas raras | Exportar a glTF desde la primera prueba y fijar 1 unidad = 1 metro |
 | Un HUD hecho con ImGui parece una herramienta | Las demos no parecen juegos | Fuentes propias, ventanas sin decoración y los colores de cada juego; texto propio con stb_truetype solo si sobra tiempo |
+| Demasiados módulos para una persona | Un módulo sin pruebas cuando ya toca el siguiente | Cada módulo con su prueba y su muestra antes de seguir; los de nivel objetivo se recortan primero |
+| Los montones de objetos no llegan a 60 FPS | `World.Swarm` por encima de 3 ms con 50.000 objetos | Burbuja de física más pequeña, menos cuerpos activos y celdas lejanas dibujadas como relleno |
 
-## 23. Cambios respecto a este documento
+## 25. Cambios respecto a este documento
 
 | Fecha | Qué decía | Qué hice | Por qué |
 | --- | --- | --- | --- |
 | | | | |
 
-## 24. Referencias técnicas
+## 26. Referencias técnicas
 
+- [Investigación de incrementales](Investigacion-de-incrementales): de dónde salen los módulos de las secciones 15 y 16.
 - Jason Gregory, *Game Engine Architecture*, 3.ª edición (CRC Press, 2018): bucle, subsistemas y gestión de recursos.
 - Robert Nystrom, *Game Programming Patterns*, capítulos Game Loop, Component, Event Queue y Object Pool: [gameprogrammingpatterns.com](https://gameprogrammingpatterns.com/)
 - Glenn Fiedler, *Fix Your Timestep!*: [gafferongames.com](https://gafferongames.com/post/fix_your_timestep/)

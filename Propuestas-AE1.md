@@ -18,6 +18,6 @@ Incremental de ordenar en primera persona: restaurar cuadros en el taller de un 
 
 ## Después de la presentación
 
-Los profesores me dieron dos caminos: seguir con Melt the Deep haciéndolo todo yo desde cero y añadiéndole algo de mucha complejidad técnica, como cuevas generadas por procedimiento, o hacer un motor para juegos incrementales. Elegí el motor, y las dos propuestas pasan a ser demos reducidas suyas (secciones 10 y 11 del [GDD del motor](GDD)).
+Los profesores me dieron dos caminos: seguir con Melt the Deep haciéndolo todo yo desde cero y añadiéndole algo de mucha complejidad técnica, como cuevas generadas por procedimiento, o hacer un motor para juegos incrementales. Elegí el motor, y las dos propuestas pasan a ser demos ligeras suyas (secciones 12 y 13 del [GDD del motor](GDD)), junto a un muestrario de mecánicas sacadas de la [Investigación de incrementales](Investigacion-de-incrementales).
 
 Los prototipos en Unity que enseñé en la presentación los programó la IA siguiendo mis instrucciones. Para el motor solo sirven de referencia de cómo tiene que comportarse cada demo; el código nuevo lo escribo yo.

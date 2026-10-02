@@ -1,6 +1,7 @@
 **Motor de incrementales**
 
 - [Inicio](Home)
+- [Investigación de incrementales](Investigacion-de-incrementales)
 - [GDD · Documento de diseño](GDD)
 - [TDD · Documento técnico](TDD)
 - [Planning semanal](Planning-semanal)
